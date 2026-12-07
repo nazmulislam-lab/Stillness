@@ -23,15 +23,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -49,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.WellBeingSuggestion
 import com.example.ui.StillnessUiState
-import com.example.ui.components.SampleAiNoticeBanner
+import com.example.ui.components.GeminiCoachingBadge
 import com.example.ui.components.WeeklyTrendChartCard
 import com.example.ui.util.formatDurationMillis
 import com.example.ui.util.formatDurationMinutes
@@ -64,7 +67,7 @@ fun WeeklyScreen(
     modifier: Modifier = Modifier,
 ) {
     val snapshot = uiState.snapshot
-    val report = uiState.weeklyReport
+    val report = uiState.weeklyReport?.takeUnless { it.isSamplePlaceholder }
     val selectedDay = uiState.selectedDaySummary
 
     LazyColumn(
@@ -213,18 +216,37 @@ fun WeeklyScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.TrendingUp,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Weekly Pattern Signals",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Outlined.TrendingUp,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Weekly Pattern Signals",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                            if (uiState.budgetStreakDays > 0) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                ) {
+                                    Text(
+                                        text = "${uiState.budgetStreakDays}d streak",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -266,18 +288,21 @@ fun WeeklyScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Weekly Suggestions",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Weekly Suggestions",
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
+                    GeminiCoachingBadge()
                 }
                 FilledTonalButton(
                     onClick = onRefreshSuggestions,
@@ -299,15 +324,9 @@ fun WeeklyScreen(
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Refresh")
+                    Text(if (report == null) "Generate" else "Refresh")
                 }
             }
-        }
-
-        item {
-            SampleAiNoticeBanner(
-                modifier = Modifier.widthIn(max = 680.dp),
-            )
         }
 
         uiState.advisorErrorMessage?.let { errorMsg ->
@@ -315,17 +334,123 @@ fun WeeklyScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 680.dp),
+                        .widthIn(max = 680.dp)
+                        .testTag("advisor_error_card"),
+                    shape = MaterialTheme.shapes.medium,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                     ),
                 ) {
-                    Text(
-                        text = errorMsg,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    Column(
                         modifier = Modifier.padding(16.dp),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Couldn't refresh Gemini coaching",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                        Text(
+                            text = errorMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        OutlinedButton(
+                            onClick = onRefreshSuggestions,
+                            enabled = !uiState.isGeneratingSuggestions,
+                            modifier = Modifier.testTag("retry_gemini_coaching_button"),
+                        ) {
+                            Text("Try Again")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.isGeneratingSuggestions && report == null) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                        )
+                        Column {
+                            Text(
+                                text = "Analyzing your 7-day usage patterns…",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = "Gemini is preparing personalized digital well-being suggestions.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (report == null && uiState.advisorErrorMessage == null) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 680.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Ready for your weekly well-being check-in",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = if (snapshot?.hasRealUsageData == true) {
+                                "Generate tailored suggestions grounded in your past 7 days of screen time, top apps, and evening patterns."
+                            } else {
+                                "Grant Usage Access for personalized pattern insights, or generate a starter Gemini plan anchored to your daily goal and wind-down hour."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = onRefreshSuggestions,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("generate_first_gemini_report_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Generate Weekly Coaching")
+                        }
+                    }
                 }
             }
         }

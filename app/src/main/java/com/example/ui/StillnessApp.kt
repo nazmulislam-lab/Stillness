@@ -48,6 +48,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.ui.components.AppLimitDialog
+import com.example.ui.components.FocusTimerSheet
 import com.example.ui.screens.AppsScreen
 import com.example.ui.screens.GoalsScreen
 import com.example.ui.screens.TodayScreen
@@ -233,6 +234,18 @@ fun StillnessApp(
             onDismiss = { viewModel.openLimitEditor(null) },
         )
     }
+
+    if (uiState.focusTimer.isSheetOpen) {
+        FocusTimerSheet(
+            timerState = uiState.focusTimer,
+            completedSessions = uiState.settings.completedFocusSessions,
+            totalFocusMinutes = uiState.settings.totalFocusMinutes,
+            onSelectPreset = viewModel::selectFocusPreset,
+            onToggleRunning = viewModel::toggleFocusTimerRunning,
+            onReset = viewModel::resetFocusTimer,
+            onDismiss = viewModel::closeFocusSheet,
+        )
+    }
 }
 
 @Composable
@@ -244,6 +257,8 @@ private fun StillnessNavHost(
     onNavigateTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+
     NavHost(
         navController = navController,
         startDestination = ROUTE_TODAY,
@@ -257,6 +272,7 @@ private fun StillnessNavHost(
                 onRefresh = viewModel::refreshUsageStats,
                 onOpenAllApps = { onNavigateTab(ROUTE_APPS) },
                 onOpenWeekly = { onNavigateTab(ROUTE_WEEKLY) },
+                onOpenFocusTimer = viewModel::openFocusSheet,
                 onEditAppLimit = viewModel::openLimitEditor,
             )
         }
@@ -285,7 +301,9 @@ private fun StillnessNavHost(
                 uiState = uiState,
                 onUpdateDailyGoal = viewModel::updateDailyGoalMinutes,
                 onUpdateWindDownHour = viewModel::updateWindDownHour,
-                onUpdateWeeklyReviewDay = viewModel::updateWeeklyReviewDay,
+                onUpdateWeeklyReviewDay = { dow -> viewModel.updateWeeklyReviewDay(context, dow) },
+                onToggleWeeklyReminder = { enabled -> viewModel.setWeeklyReminderEnabled(context, enabled) },
+                onSendTestReminder = { viewModel.sendTestDigestNotification(context) },
                 onRemoveAppLimit = viewModel::removeAppLimit,
                 onOpenUsageSettings = onOpenUsageSettings,
             )

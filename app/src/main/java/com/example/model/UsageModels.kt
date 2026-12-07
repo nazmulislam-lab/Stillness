@@ -50,7 +50,24 @@ data class WeeklyUsageSnapshot(
     val topCategory: AppCategory,
     val topApps: List<AppUsageEntry>,
     val hasRealUsageData: Boolean,
-)
+) {
+    fun budgetStreakDays(dailyGoalMinutes: Int): Int {
+        if (!hasRealUsageData) return 0
+        val goalMillis = dailyGoalMinutes.coerceAtLeast(30) * 60_000L
+        var streak = 0
+        for (day in dailySummaries.asReversed()) {
+            if (day.totalTimeMillis == 0L) {
+                if (streak == 0) continue else break
+            }
+            if (day.totalTimeMillis <= goalMillis) {
+                streak++
+            } else {
+                break
+            }
+        }
+        return streak
+    }
+}
 
 data class WellBeingSuggestion(
     val id: String,
@@ -78,4 +95,7 @@ data class UserWellBeingSettings(
     val dailyGoalMinutes: Int = 180,
     val windDownStartHour: Int = 22,
     val weeklyReviewDayOfWeek: Int = 7, // 1 = Mon .. 7 = Sun
+    val weeklyReminderEnabled: Boolean = false,
+    val completedFocusSessions: Int = 0,
+    val totalFocusMinutes: Int = 0,
 )

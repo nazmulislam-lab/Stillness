@@ -7,5 +7,6 @@
     <string name="usage_access_title">Enable Usage Access</string>
     <string name="usage_access_subtitle">Stillness reads on-device screen time directly from Android Digital Wellbeing stats. Your usage stays private on this device.</string>
     <string name="usage_access_cta">Open Usage Settings</string>
-    <string name="sample_ai_notice">Sample preview — Live Gemini weekly coaching requires Firebase AI Logic.</string>
+    <string name="gemini_coaching_badge">Powered by Gemini</string>
+    <string name="focus_session_cta">Start Focus</string>
 </resources>

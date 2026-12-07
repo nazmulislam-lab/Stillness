@@ -10,14 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.model.AppUsageEntry
 import com.example.ui.StillnessUiState
 import com.example.ui.components.AppUsageRowCard
@@ -48,6 +55,7 @@ fun TodayScreen(
     onRefresh: () -> Unit,
     onOpenAllApps: () -> Unit,
     onOpenWeekly: () -> Unit,
+    onOpenFocusTimer: () -> Unit,
     onEditAppLimit: (AppUsageEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -109,6 +117,18 @@ fun TodayScreen(
                     todaySummary = today,
                     dailyGoalMinutes = uiState.settings.dailyGoalMinutes,
                     hasUsageAccess = uiState.hasUsageAccess,
+                    modifier = Modifier.widthIn(max = 680.dp),
+                )
+            }
+
+            item {
+                FocusAndStreakCard(
+                    streakDays = uiState.budgetStreakDays,
+                    completedFocusSessions = uiState.settings.completedFocusSessions,
+                    totalFocusMinutes = uiState.settings.totalFocusMinutes,
+                    isFocusRunning = uiState.focusTimer.isRunning,
+                    remainingSeconds = uiState.focusTimer.remainingSeconds,
+                    onOpenFocusTimer = onOpenFocusTimer,
                     modifier = Modifier.widthIn(max = 680.dp),
                 )
             }
@@ -211,12 +231,12 @@ fun TodayScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Weekly Well-Being Digest",
+                            text = "Weekly Gemini Coaching",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
-                            text = "Review 7-day trends and mindful suggestions.",
+                            text = "Review 7-day trends and personalized well-being tips.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
@@ -232,5 +252,79 @@ fun TodayScreen(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun FocusAndStreakCard(
+    streakDays: Int,
+    completedFocusSessions: Int,
+    totalFocusMinutes: Int,
+    isFocusRunning: Boolean,
+    remainingSeconds: Int,
+    onOpenFocusTimer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeLabel = if (isFocusRunning) {
+        String.format(Locale.getDefault(), "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60)
+    } else {
+        stringResource(R.string.focus_session_cta)
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (streakDays == 1) "1-day budget streak" else "$streakDays-day budget streak",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (completedFocusSessions > 0) {
+                        "$completedFocusSessions focus sessions · ${totalFocusMinutes}m unplugged"
+                    } else {
+                        "Take a calm 10–45m focus or wind-down pause."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            FilledTonalButton(
+                onClick = onOpenFocusTimer,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("open_focus_timer_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.SelfImprovement,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(activeLabel)
+            }
+        }
     }
 }

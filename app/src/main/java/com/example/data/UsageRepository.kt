@@ -97,6 +97,12 @@ class UsageRepository(
     suspend fun updateWeeklyReviewDay(dayOfWeek: Int) =
         preferencesRepository.updateWeeklyReviewDay(dayOfWeek)
 
+    suspend fun updateWeeklyReminderEnabled(enabled: Boolean) =
+        preferencesRepository.updateWeeklyReminderEnabled(enabled)
+
+    suspend fun recordCompletedFocusSession(durationMinutes: Int) =
+        preferencesRepository.recordCompletedFocusSession(durationMinutes)
+
     private fun WeeklyAdvisorReport.toEntity(): WeeklyReportEntity {
         val highlightsArray = JSONArray().apply {
             patternHighlights.forEach { put(it) }

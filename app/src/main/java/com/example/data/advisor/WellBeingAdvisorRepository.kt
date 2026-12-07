@@ -1,13 +1,20 @@
 package com.example.data.advisor
 
+import android.util.Log
 import com.example.model.WeeklyAdvisorReport
 import com.example.model.WeeklyUsageSnapshot
 import com.example.model.WellBeingSuggestion
-import kotlinx.coroutines.delay
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.generationConfig
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+
+private const val TAG = "GeminiAdvisorRepo"
 
 /**
  * Contract for generating weekly digital well-being suggestions from mobile usage patterns.
- * Backed by a clearly labeled placeholder implementation when Firebase AI Logic is not enabled.
  */
 interface WellBeingAdvisorRepository {
     suspend fun generateWeeklyReport(
@@ -17,194 +24,222 @@ interface WellBeingAdvisorRepository {
     ): WeeklyAdvisorReport
 }
 
-class PlaceholderWellBeingAdvisorRepository : WellBeingAdvisorRepository {
+class GeminiWellBeingAdvisorRepository : WellBeingAdvisorRepository {
+
+    private val weeklyReportSchema = Schema.obj(
+        properties = mapOf(
+            "headline" to Schema.string(
+                description = "Concise, encouraging 4-to-7 word headline summarizing the week's digital rhythm",
+            ),
+            "summary" to Schema.string(
+                description = "Two calm, non-judgmental sentences analyzing the user's weekly screen-time pattern",
+            ),
+            "wellBeingScore" to Schema.integer(
+                description = "Digital well-being balance score between 0 and 100 based on goal adherence, late-night use, and pickup fragmentation",
+            ),
+            "patternHighlights" to Schema.array(
+                items = Schema.string(),
+                description = "Three concise, specific observations derived from the user's 7-day usage numbers",
+            ),
+            "suggestions" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "id" to Schema.string(
+                            description = "Short snake_case unique identifier for the suggestion",
+                        ),
+                        "title" to Schema.string(
+                            description = "Clear actionable habit title under 60 characters",
+                        ),
+                        "rationale" to Schema.string(
+                            description = "Why this suggestion directly addresses the user's observed pattern",
+                        ),
+                        "actionStep" to Schema.string(
+                            description = "One concrete, realistic step the user can try this week",
+                        ),
+                        "focusTag" to Schema.string(
+                            description = "Short 1-2 word focus area such as Wind-Down, App Budget, Pickups, Weekend, or Morning Calm",
+                        ),
+                        "impactMinutesPerWeek" to Schema.integer(
+                            description = "Realistic estimated minutes reclaimed per week (between 15 and 420)",
+                        ),
+                        "targetAppName" to Schema.string(
+                            description = "Optional specific app name from the user's top apps list",
+                            nullable = true,
+                        ),
+                    ),
+                    optionalProperties = listOf("targetAppName"),
+                ),
+                description = "Three to four practical, personalized digital well-being suggestions for the coming week",
+            ),
+        ),
+    )
+
+    private val model by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.8-flash",
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = weeklyReportSchema
+                temperature = 0.6f
+            },
+        )
+    }
 
     override suspend fun generateWeeklyReport(
         snapshot: WeeklyUsageSnapshot,
         dailyGoalMinutes: Int,
         windDownStartHour: Int,
     ): WeeklyAdvisorReport {
-        delay(350) // brief responsive transition
+        val prompt = buildUsageCoachingPrompt(
+            snapshot = snapshot,
+            dailyGoalMinutes = dailyGoalMinutes,
+            windDownStartHour = windDownStartHour,
+        )
 
-        if (!snapshot.hasRealUsageData) {
-            return WeeklyAdvisorReport(
-                weekStartIso = snapshot.weekStartIso,
-                generatedAtMillis = System.currentTimeMillis(),
-                isSamplePlaceholder = true,
-                headline = "Sample Weekly Rhythm Preview",
-                summary = "Grant Usage Access to analyze your phone's actual 7-day patterns. Below is a sample weekly coaching plan illustrating how Stillness structures mindful habit shifts.",
-                wellBeingScore = 74,
-                patternHighlights = listOf(
-                    "Sample pattern: Evening screen time peaks between 9 PM and 11 PM",
-                    "Sample pattern: Short frequent pickups add ~45 min of fragmented attention daily",
-                    "Sample pattern: Weekend screen time averages 24% higher than weekdays",
-                ),
-                suggestions = listOf(
-                    WellBeingSuggestion(
-                        id = "sample_wind_down",
-                        title = "Anchor a ${formatHour(windDownStartHour)} Wind-Down Buffer",
-                        rationale = "Late-evening stimulation delays sleep onset and increases morning scroll impulses.",
-                        actionStep = "Park your phone on a charger outside arm's reach 30 minutes before ${formatHour(windDownStartHour)}.",
-                        focusTag = "Wind-Down",
-                        impactMinutesPerWeek = 140,
-                        targetAppName = "Evening Routine",
-                    ),
-                    WellBeingSuggestion(
-                        id = "sample_batch_checks",
-                        title = "Batch Midday Check-Ins",
-                        rationale = "Frequent sub-2-minute pickups fragment deep focus without delivering meaningful utility.",
-                        actionStep = "Keep messaging and social notifications muted during morning focus blocks and check once at noon.",
-                        focusTag = "Pickups",
-                        impactMinutesPerWeek = 95,
-                        targetAppName = "Messaging & Social",
-                    ),
-                    WellBeingSuggestion(
-                        id = "sample_weekend_anchor",
-                        title = "Create a Screen-Free Morning Window",
-                        rationale = "First-hour screen usage sets a reactive tone for the entire weekend.",
-                        actionStep = "Wait 20 minutes after waking before opening your first social or video app.",
-                        focusTag = "Morning Calm",
-                        impactMinutesPerWeek = 110,
-                    ),
-                ),
-            )
+        val response = withTimeout(60_000L) {
+            model.generateContent(prompt)
         }
+        val rawJson = response.text?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Gemini returned an empty response. Please try again.")
 
-        val avgMinutes = (snapshot.averageDailyMillis / 60_000L).toInt()
-        val lateNightMinutes = (snapshot.lateNightTotalMillis / 60_000L).toInt()
-        val topApp = snapshot.topApps.firstOrNull()
-        val secondApp = snapshot.topApps.getOrNull(1)
-        val avgLaunches = snapshot.totalLaunches / 7
-        val weekendDelta = if (snapshot.weekdayAverageMillis > 0L) {
-            (((snapshot.weekendAverageMillis - snapshot.weekdayAverageMillis).toDouble() /
-                snapshot.weekdayAverageMillis.toDouble()) * 100.0).toInt()
-        } else {
-            0
-        }
-
-        val goalRatio = avgMinutes.toFloat() / dailyGoalMinutes.coerceAtLeast(30).toFloat()
-        val lateRatio = if (snapshot.averageDailyMillis > 0L) {
-            (snapshot.lateNightTotalMillis.toFloat() / 7f) / snapshot.averageDailyMillis.toFloat()
-        } else {
-            0f
-        }
-        val score = (100 - ((goalRatio - 0.85f).coerceAtLeast(0f) * 38f) - (lateRatio * 45f))
-            .toInt()
-            .coerceIn(32, 96)
-
-        val highlights = buildList {
-            add(
-                "Daily average is ${formatMinutes(avgMinutes)} against your ${formatMinutes(dailyGoalMinutes)} budget (${snapshot.topCategory.label} leads).",
-            )
-            if (lateNightMinutes > 15) {
-                add(
-                    "${formatMinutes(lateNightMinutes)} spent after ${formatHour(windDownStartHour)} over the past 7 days.",
-                )
-            } else {
-                add(
-                    "Low late-night activity: only ${formatMinutes(lateNightMinutes)} after ${formatHour(windDownStartHour)} this week.",
-                )
-            }
-            if (weekendDelta > 10) {
-                add("Weekend usage runs $weekendDelta% higher than weekdays; peak activity hits around ${formatHour(snapshot.peakHour)}.")
-            } else if (weekendDelta < -10) {
-                add("Weekdays carry ${-weekendDelta}% more screen time than weekends, peaking around ${formatHour(snapshot.peakHour)}.")
-            } else {
-                add("Consistent daily rhythm across the week, with peak screen time around ${formatHour(snapshot.peakHour)}.")
-            }
-        }
-
-        val suggestions = buildList {
-            if (topApp != null) {
-                val topWeeklyMin = topApp.totalMinutes
-                val suggestedCap = ((topWeeklyMin / 7) * 0.8f).toInt().coerceIn(15, 120)
-                add(
-                    WellBeingSuggestion(
-                        id = "sample_top_app_${topApp.packageName}",
-                        title = "Set a ${formatMinutes(suggestedCap)} Daily Budget for ${topApp.appName}",
-                        rationale = "${topApp.appName} accounted for ${formatMinutes(topWeeklyMin)} across ${topApp.launchCount} opens this week.",
-                        actionStep = "Tap ${topApp.appName} in the Apps tab and set a ${formatMinutes(suggestedCap)}/day reminder to trim ~20% of passive time.",
-                        focusTag = "App Budget",
-                        impactMinutesPerWeek = (topWeeklyMin * 0.2f).toInt().coerceAtLeast(25),
-                        targetAppName = topApp.appName,
-                    ),
-                )
-            }
-            add(
-                WellBeingSuggestion(
-                    id = "sample_wind_down",
-                    title = if (lateNightMinutes > 30) {
-                        "Protect Sleep After ${formatHour(windDownStartHour)}"
-                    } else {
-                        "Keep Your ${formatHour(windDownStartHour)} Wind-Down Streak"
-                    },
-                    rationale = if (lateNightMinutes > 30) {
-                        "You logged ${formatMinutes(lateNightMinutes)} during wind-down hours this week, shifting your rest window later."
-                    } else {
-                        "Your late-night usage stayed under ${formatMinutes(lateNightMinutes)} this week — preserving recovery quality."
-                    },
-                    actionStep = "Schedule Grayscale or Bedtime Mode at ${formatHour(windDownStartHour)} and leave your device off the nightstand.",
-                    focusTag = "Wind-Down",
-                    impactMinutesPerWeek = (lateNightMinutes * 0.5f).toInt().coerceAtLeast(30),
-                ),
-            )
-            add(
-                WellBeingSuggestion(
-                    id = "sample_pickups",
-                    title = if (avgLaunches > 45) {
-                        "Reduce Fragmented Pickups ($avgLaunches/day)"
-                    } else {
-                        "Guard Peak Focus Around ${formatHour(snapshot.peakHour)}"
-                    },
-                    rationale = if (secondApp != null) {
-                        "Frequent switches into ${secondApp.appName} and ${snapshot.topCategory.label} apps break sustained attention."
-                    } else {
-                        "Activity clusters strongly around ${formatHour(snapshot.peakHour)}, making that hour ideal for intentional boundaries."
-                    },
-                    actionStep = "Batch non-urgent app checks into two 15-minute windows instead of opening on impulse.",
-                    focusTag = "Pickups",
-                    impactMinutesPerWeek = 70,
-                    targetAppName = secondApp?.appName,
-                ),
-            )
-        }
-
-        val headline = when {
-            score >= 82 -> "Steady & Intentional Week"
-            score >= 65 -> "Balanced Rhythm With Evening Drift"
-            else -> "High Screen Load — Gentle Reset Suggested"
-        }
-
-        return WeeklyAdvisorReport(
+        Log.d(TAG, "Received structured weekly coaching response (${rawJson.length} chars)")
+        return parseWeeklyAdvisorReportJson(
+            rawJson = rawJson,
             weekStartIso = snapshot.weekStartIso,
-            generatedAtMillis = System.currentTimeMillis(),
-            isSamplePlaceholder = true,
-            headline = headline,
-            summary = "Sample coaching built from your ${snapshot.weekRangeLabel} on-device stats (${formatMinutes(avgMinutes)}/day average). Connect Firebase AI Logic for live Gemini pattern coaching.",
-            wellBeingScore = score,
-            patternHighlights = highlights,
-            suggestions = suggestions,
         )
     }
+}
 
-    private fun formatMinutes(minutes: Int): String {
-        val h = minutes / 60
-        val m = minutes % 60
-        return when {
-            h > 0 && m > 0 -> "${h}h ${m}m"
-            h > 0 -> "${h}h"
-            else -> "${m}m"
+internal fun buildUsageCoachingPrompt(
+    snapshot: WeeklyUsageSnapshot,
+    dailyGoalMinutes: Int,
+    windDownStartHour: Int,
+): String {
+    val avgMin = (snapshot.averageDailyMillis / 60_000L).toInt()
+    val weekdayAvgMin = (snapshot.weekdayAverageMillis / 60_000L).toInt()
+    val weekendAvgMin = (snapshot.weekendAverageMillis / 60_000L).toInt()
+    val lateNightMin = (snapshot.lateNightTotalMillis / 60_000L).toInt()
+    val streak = snapshot.budgetStreakDays(dailyGoalMinutes)
+
+    val dayLines = snapshot.dailySummaries.joinToString("\n") { day ->
+        val mins = (day.totalTimeMillis / 60_000L).toInt()
+        val late = (day.lateNightMillis / 60_000L).toInt()
+        val longest = (day.longestSessionMillis / 60_000L).toInt()
+        "- ${day.dayLabel} (${day.dateIso}): ${mins}m total, ${day.totalLaunches} opens, longest ${longest}m, late-night ${late}m, top app: ${day.topAppName ?: "None"}"
+    }
+
+    val topAppLines = if (snapshot.topApps.isEmpty()) {
+        "- No specific app sessions logged yet."
+    } else {
+        snapshot.topApps.take(6).joinToString("\n") { app ->
+            val capText = app.dailyLimitMinutes?.let { ", daily budget ${it}m" } ?: ""
+            val late = (app.lateNightMillis / 60_000L).toInt()
+            "- ${app.appName} (${app.category.label}): ${app.totalMinutes}m/week, ${app.launchCount} opens, ${late}m late-night$capText"
         }
     }
 
-    private fun formatHour(hour24: Int): String {
-        val normalized = ((hour24 % 24) + 24) % 24
-        val suffix = if (normalized < 12) "AM" else "PM"
-        val hour12 = when {
-            normalized == 0 -> 12
-            normalized > 12 -> normalized - 12
-            else -> normalized
-        }
-        return "$hour12 $suffix"
+    val dataContextNote = if (snapshot.hasRealUsageData) {
+        "Analyze the user's real 7-day mobile usage below and craft specific, warm, non-judgmental digital well-being suggestions."
+    } else {
+        "The user has just started tracking and has not logged significant screen-time sessions yet. Create an encouraging starter weekly well-being plan anchored to their daily goal and wind-down hour, clearly noting it is a baseline starter plan until 7 days of usage accumulate."
     }
+
+    return """
+        You are Stillness, a calm and practical digital well-being coach.
+        $dataContextNote
+
+        User Boundaries:
+        - Week Range: ${snapshot.weekRangeLabel}
+        - Daily Screen-Time Budget: ${dailyGoalMinutes} minutes
+        - Wind-Down Start Hour: ${windDownStartHour}:00 (24h)
+        - Current Budget Streak: $streak days
+
+        7-Day Summary:
+        - Daily Average: ${avgMin}m (Weekdays: ${weekdayAvgMin}m, Weekends: ${weekendAvgMin}m)
+        - Total App Opens: ${snapshot.totalLaunches}
+        - Late-Night Usage After Wind-Down: ${lateNightMin}m
+        - Peak Activity Hour: ${snapshot.peakHour}:00 (24h)
+        - Leading Category: ${snapshot.topCategory.label}
+
+        Daily Breakdown:
+        $dayLines
+
+        Top Apps This Week:
+        $topAppLines
+
+        Instructions:
+        - Reference the user's actual numbers, top apps, and timing patterns whenever available.
+        - Avoid guilt or harsh tone; focus on small, high-leverage environment shifts and mindful boundaries.
+        - Return 3 or 4 concrete suggestions matching the JSON schema.
+    """.trimIndent()
+}
+
+internal fun parseWeeklyAdvisorReportJson(
+    rawJson: String,
+    weekStartIso: String,
+    generatedAtMillis: Long = System.currentTimeMillis(),
+): WeeklyAdvisorReport {
+    val json = JSONObject(rawJson)
+    val headline = json.optString("headline").ifBlank { "Your Weekly Digital Rhythm" }
+    val summary = json.optString("summary").ifBlank {
+        "Here is your personalized reflection based on the past 7 days of mobile usage."
+    }
+    val score = json.optInt("wellBeingScore", 75).coerceIn(0, 100)
+
+    val highlightsArray = json.optJSONArray("patternHighlights")
+    val highlights = buildList {
+        if (highlightsArray != null) {
+            for (i in 0 until highlightsArray.length()) {
+                val item = highlightsArray.optString(i).trim()
+                if (item.isNotEmpty()) add(item)
+            }
+        }
+    }
+
+    val suggestionsArray = json.optJSONArray("suggestions")
+    val suggestions = buildList {
+        if (suggestionsArray != null) {
+            for (i in 0 until suggestionsArray.length()) {
+                val obj = suggestionsArray.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim().ifBlank { "gemini_suggestion_$i" }
+                val title = obj.optString("title").trim()
+                val rationale = obj.optString("rationale").trim()
+                val actionStep = obj.optString("actionStep").trim()
+                if (title.isEmpty() || actionStep.isEmpty()) continue
+                val focusTag = obj.optString("focusTag").trim().ifBlank { "Habit" }
+                val impact = obj.optInt("impactMinutesPerWeek", 45).coerceIn(10, 600)
+                val targetApp = if (obj.has("targetAppName") && !obj.isNull("targetAppName")) {
+                    obj.optString("targetAppName").trim().takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                add(
+                    WellBeingSuggestion(
+                        id = id,
+                        title = title,
+                        rationale = rationale.ifBlank { actionStep },
+                        actionStep = actionStep,
+                        focusTag = focusTag,
+                        impactMinutesPerWeek = impact,
+                        targetAppName = targetApp,
+                    ),
+                )
+            }
+        }
+    }
+
+    if (suggestions.isEmpty()) {
+        throw IllegalStateException("Gemini returned no actionable suggestions. Please try again.")
+    }
+
+    return WeeklyAdvisorReport(
+        weekStartIso = weekStartIso,
+        generatedAtMillis = generatedAtMillis,
+        isSamplePlaceholder = false,
+        headline = headline,
+        summary = summary,
+        wellBeingScore = score,
+        patternHighlights = highlights,
+        suggestions = suggestions,
+    )
 }
