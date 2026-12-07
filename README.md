@@ -9,22 +9,22 @@
 Scan the QR code with your Android phone's camera or tap the download link below to get the latest APK directly from GitHub Releases:
 
 <p align="center">
-  <a href="https://github.com/<OWNER>/<REPO>/releases/download/latest/stillness-latest.apk">
-    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=12&data=https://github.com/<OWNER>/<REPO>/releases/download/latest/stillness-latest.apk" alt="Scan to download Stillness APK" width="220" height="220" />
+  <a href="https://github.com/nazmulislam-lab/Stillness/releases/download/latest/stillness-latest.apk">
+    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=12&data=https://github.com/nazmulislam-lab/Stillness/releases/download/latest/stillness-latest.apk" alt="Scan to download Stillness APK" width="220" height="220" />
   </a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/<OWNER>/<REPO>/releases/download/latest/stillness-latest.apk">
+  <a href="https://github.com/nazmulislam-lab/Stillness/releases/download/latest/stillness-latest.apk">
     <strong>Download Latest APK (stillness-latest.apk)</strong>
   </a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/<OWNER>/<REPO>/releases/latest">
+  <a href="https://github.com/nazmulislam-lab/Stillness/releases/latest">
     View Latest Release
   </a>
 </p>
 
-> **Automatic Setup Note:** After you push this repository to GitHub (`main` branch), the included [GitHub Actions workflow](.github/workflows/build-and-release-apk.yml) automatically builds `stillness-latest.apk`, publishes the `latest` Release, and replaces `<OWNER>/<REPO>` above with your live GitHub repository path so the download link and QR code work immediately. (Make sure your repository is **Public** if you want anyone to download via the QR code without signing into GitHub.)
+> **Automatic Setup Note:** After you push this repository to GitHub (`main` branch), the included [GitHub Actions workflow](.github/workflows/build-and-release-apk.yml) automatically builds `stillness-latest.apk`, publishes the `latest` Release, and replaces `nazmulislam-lab/Stillness` above with your live GitHub repository path so the download link and QR code work immediately. (Make sure your repository is **Public** if you want anyone to download via the QR code without signing into GitHub.)
 
 ### How to Install on Your Phone
 1. **Scan the QR code** above (or open the direct APK link) on your Android device (Android 7.0 / API 24 or higher).
