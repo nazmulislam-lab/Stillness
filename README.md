@@ -4,6 +4,14 @@
 
 ---
 
+## App Preview
+
+<p align="center">
+  <img src="docs/stillness-demo.gif" alt="Stillness Android app preview showing Today dashboard, Weekly Reflection with Gemini coaching, Focus Timer, and Apps & Budgets" width="320" />
+</p>
+
+---
+
 ## Install on Android (Direct Download & QR Code)
 
 Scan the QR code with your Android phone's camera or tap the download link below to get the latest APK directly from GitHub Releases:
